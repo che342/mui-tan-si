@@ -1,0 +1,1132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mul Tan Si — Daily Care & Meds</title>
+  <!-- Load Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Load Inter Font -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+          },
+          colors: {
+            cream: '#F7F5F0',
+            sage: {
+              50: '#F2F7F5',
+              100: '#DFECE7',
+              500: '#3D8B74',
+              600: '#2E725E',
+              700: '#235949',
+            },
+          },
+        },
+      },
+    };
+  </script>
+</head>
+<body class="bg-cream text-stone-800 font-sans antialiased min-h-screen pb-14 selection:bg-sage-100">
+
+  <!-- Toast / Status Notification Banner (replaces alert/confirm) -->
+  <div id="toast-container" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 w-[92%] max-w-md pointer-events-none transition-all duration-300 opacity-0 translate-y-3">
+    <div id="toast-message" class="bg-stone-800 text-white text-sm font-medium px-4 py-3 rounded-2xl shadow-lg flex items-center justify-between gap-3 pointer-events-auto">
+      <span id="toast-text">Action completed</span>
+    </div>
+  </div>
+
+  <!-- Custom Reset Confirmation Modal (replaces confirm()) -->
+  <div id="reset-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-stone-900/40 backdrop-blur-xs p-4">
+    <div class="bg-white rounded-3xl max-w-sm w-full p-6 shadow-xl border border-stone-100">
+      <h3 class="text-lg font-bold text-stone-900">Reset this day's checklist?</h3>
+      <p class="text-sm text-stone-600 mt-1.5">This will uncheck all medication items for <span id="reset-modal-date" class="font-semibold text-stone-800"></span>. Your meal records will stay saved.</p>
+      <div class="mt-5 flex items-center justify-end gap-2.5">
+        <button id="cancel-reset-btn" type="button" class="px-4 py-2.5 rounded-xl text-sm font-medium text-stone-600 hover:bg-stone-100 active:bg-stone-200 transition">
+          Cancel
+        </button>
+        <button id="confirm-reset-btn" type="button" class="px-4 py-2.5 rounded-xl text-sm font-semibold bg-rose-600 text-white hover:bg-rose-700 active:bg-rose-800 transition shadow-xs">
+          Reset Day
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main App Wrapper -->
+  <div class="max-w-xl mx-auto px-4 pt-5 sm:pt-8 space-y-6">
+
+    <!-- Header, Calendar View & Daily Progress Card -->
+    <header class="bg-white rounded-3xl p-5 shadow-xs border border-stone-200/70 space-y-4">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-sage-50 text-sage-700 text-xs font-semibold mb-1.5">
+            <span>🐾</span>
+            <span>Daily Care Tracker</span>
+          </div>
+          <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-stone-900">
+            Mul Tan Si — Daily Care &amp; Meds
+          </h1>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <button id="header-today-btn" type="button" title="Jump to Today"
+            class="px-3 py-2.5 rounded-2xl bg-sage-50 hover:bg-sage-100 active:scale-95 text-sage-700 text-xs font-semibold border border-sage-200/70 transition">
+            Today
+          </button>
+          <button id="copy-summary-btn" type="button" title="Copy summary for Notion or Vet"
+            class="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-2xl bg-stone-100 hover:bg-stone-200/80 active:bg-stone-200 text-stone-700 text-xs font-semibold transition">
+            <svg class="w-4 h-4 text-stone-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+              <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+            </svg>
+            <span>Copy Log</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Active Date Bar & Calendar Toggle -->
+      <div class="flex items-center justify-between bg-stone-50 rounded-2xl p-1.5 border border-stone-200/60">
+        <button id="prev-day-btn" type="button" aria-label="Previous day"
+          class="p-2.5 rounded-xl text-stone-600 hover:bg-white hover:shadow-2xs active:scale-95 transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
+          </svg>
+        </button>
+
+        <button id="toggle-calendar-btn" type="button" aria-expanded="true"
+          class="flex items-center gap-2 px-3 py-1.5 rounded-xl hover:bg-white hover:shadow-2xs transition">
+          <svg class="w-4 h-4 text-sage-600 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+            <line x1="16" y1="2" x2="16" y2="6"></line>
+            <line x1="8" y1="2" x2="8" y2="6"></line>
+            <line x1="3" y1="10" x2="21" y2="10"></line>
+          </svg>
+          <div class="text-left">
+            <div class="text-sm sm:text-base font-bold text-stone-900 leading-tight" id="display-date">Today</div>
+            <div class="text-[11px] text-stone-500 leading-tight" id="display-subdate"></div>
+          </div>
+          <svg id="calendar-chevron" class="w-4 h-4 text-stone-400 transition-transform duration-200 rotate-180" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+          </svg>
+        </button>
+
+        <button id="next-day-btn" type="button" aria-label="Next day"
+          class="p-2.5 rounded-xl text-stone-600 hover:bg-white hover:shadow-2xs active:scale-95 transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- Interactive Monthly Calendar View -->
+      <div id="calendar-drawer" class="bg-stone-50/80 rounded-2xl p-3.5 sm:p-4 border border-stone-200/70 space-y-3">
+        <!-- Month Navigation Header -->
+        <div class="flex items-center justify-between">
+          <button id="prev-month-btn" type="button" aria-label="Previous month"
+            class="p-2 rounded-xl bg-white border border-stone-200/70 text-stone-600 hover:bg-stone-100 active:scale-95 transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
+            </svg>
+          </button>
+
+          <div class="flex items-center gap-2">
+            <span id="calendar-month-label" class="text-sm sm:text-base font-bold text-stone-900">December 2026</span>
+            <button id="calendar-today-btn" type="button"
+              class="px-2.5 py-1 rounded-lg bg-white border border-stone-200/80 text-[11px] font-semibold text-sage-700 hover:bg-sage-50 active:scale-95 transition">
+              Today
+            </button>
+          </div>
+
+          <button id="next-month-btn" type="button" aria-label="Next month"
+            class="p-2 rounded-xl bg-white border border-stone-200/70 text-stone-600 hover:bg-stone-100 active:scale-95 transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
+            </svg>
+          </button>
+        </div>
+
+        <!-- Weekday Headers (Sun–Sat) -->
+        <div class="grid grid-cols-7 gap-1 text-center">
+          <span class="text-[11px] font-semibold text-stone-400 py-1">Sun</span>
+          <span class="text-[11px] font-semibold text-stone-400 py-1">Mon</span>
+          <span class="text-[11px] font-semibold text-stone-400 py-1">Tue</span>
+          <span class="text-[11px] font-semibold text-stone-400 py-1">Wed</span>
+          <span class="text-[11px] font-semibold text-stone-400 py-1">Thu</span>
+          <span class="text-[11px] font-semibold text-stone-400 py-1">Fri</span>
+          <span class="text-[11px] font-semibold text-stone-400 py-1">Sat</span>
+        </div>
+
+        <!-- Calendar Dates Grid -->
+        <div id="calendar-grid" class="grid grid-cols-7 gap-1">
+          <!-- Rendered dynamically by JavaScript -->
+        </div>
+
+        <!-- Calendar Status Legend -->
+        <div class="flex items-center justify-center gap-4 pt-1 border-t border-stone-200/60 text-[11px] text-stone-500">
+          <div class="flex items-center gap-1.5">
+            <span class="w-2 h-2 rounded-full bg-sage-500 inline-block"></span>
+            <span>Meds logged</span>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <span class="w-2 h-2 rounded-full bg-amber-500 inline-block"></span>
+            <span>Meals logged</span>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <span class="w-3.5 h-3.5 rounded-md ring-1 ring-sage-500 inline-block"></span>
+            <span>Today</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Daily Progress Bar -->
+      <div class="space-y-2 pt-1">
+        <div class="flex items-center justify-between text-xs sm:text-sm">
+          <span class="font-medium text-stone-600">Scheduled Medications</span>
+          <div class="flex items-center gap-2">
+            <span id="optional-count-badge" class="hidden text-xs font-medium text-amber-700 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200/70"></span>
+            <span id="progress-text" class="font-bold text-sage-700">0 / 11 completed</span>
+          </div>
+        </div>
+        <div class="w-full h-3 bg-stone-100 rounded-full overflow-hidden p-0.5 border border-stone-200/50">
+          <div id="progress-bar" class="h-full bg-sage-500 rounded-full transition-all duration-300 ease-out" style="width: 0%"></div>
+        </div>
+      </div>
+    </header>
+
+    <!-- Section 1: Medication Checklist -->
+    <section aria-labelledby="meds-heading" class="space-y-4">
+      <div class="flex items-center justify-between px-1">
+        <h2 id="meds-heading" class="text-base sm:text-lg font-bold text-stone-900">Medication Checklist</h2>
+        <button id="open-reset-btn" type="button" class="text-xs font-semibold text-stone-500 hover:text-rose-600 px-2.5 py-1.5 rounded-xl hover:bg-rose-50 transition">
+          Reset Day
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main App Wrapper -->
+  <div class="max-w-xl mx-auto px-4 pt-5 sm:pt-8 space-y-6">
+
+    <!-- Header & Date Navigation Card -->
+    <header class="bg-white rounded-3xl p-5 shadow-xs border border-stone-200/70 space-y-4">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-sage-50 text-sage-700 text-xs font-semibold mb-1.5">
+            <span>🐾</span>
+            <span>Daily Care Tracker</span>
+          </div>
+          <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-stone-900">
+            Mul Tan Si — Daily Care &amp; Meds
+          </h1>
+        </div>
+        <button id="copy-summary-btn" type="button" title="Copy summary for Notion or Vet"
+          class="shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-2xl bg-stone-100 hover:bg-stone-200/80 active:bg-stone-200 text-stone-700 text-xs font-semibold transition">
+          <svg class="w-4 h-4 text-stone-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+            <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+          </svg>
+          <span>Copy Log</span>
+        </button>
+      </div>
+
+      <!-- Date Switcher -->
+      <div class="flex items-center justify-between bg-stone-50 rounded-2xl p-1.5 border border-stone-200/60">
+        <button id="prev-day-btn" type="button" aria-label="Previous day"
+          class="p-2.5 rounded-xl text-stone-600 hover:bg-white hover:shadow-2xs active:scale-95 transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
+          </svg>
+        </button>
+
+        <div class="flex flex-col items-center">
+          <button id="today-jump-btn" type="button" class="text-sm sm:text-base font-semibold text-stone-900 hover:text-sage-600 transition">
+            <span id="display-date">Today</span>
+          </button>
+          <span id="display-subdate" class="text-xs text-stone-500"></span>
+        </div>
+
+        <button id="next-day-btn" type="button" aria-label="Next day"
+          class="p-2.5 rounded-xl text-stone-600 hover:bg-white hover:shadow-2xs active:scale-95 transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- Daily Progress Bar -->
+      <div class="space-y-2 pt-1">
+        <div class="flex items-center justify-between text-xs sm:text-sm">
+          <span class="font-medium text-stone-600">Scheduled Medications</span>
+          <div class="flex items-center gap-2">
+            <span id="optional-count-badge" class="hidden text-xs font-medium text-amber-700 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200/70"></span>
+            <span id="progress-text" class="font-bold text-sage-700">0 / 11 completed</span>
+          </div>
+        </div>
+        <div class="w-full h-3 bg-stone-100 rounded-full overflow-hidden p-0.5 border border-stone-200/50">
+          <div id="progress-bar" class="h-full bg-sage-500 rounded-full transition-all duration-300 ease-out" style="width: 0%"></div>
+        </div>
+      </div>
+    </header>
+
+    <!-- Section 1: Medication Checklist -->
+    <section aria-labelledby="meds-heading" class="space-y-4">
+      <div class="flex items-center justify-between px-1">
+        <h2 id="meds-heading" class="text-base sm:text-lg font-bold text-stone-900">Medication Checklist</h2>
+        <button id="open-reset-btn" type="button" class="text-xs font-semibold text-stone-500 hover:text-rose-600 px-2.5 py-1.5 rounded-xl hover:bg-rose-50 transition">
+          Reset Meds
+        </button>
+      </div>
+
+      <!-- Checklist Groups Container -->
+      <div id="checklist-container" class="space-y-4">
+        <!-- Rendered dynamically by JavaScript -->
+      </div>
+    </section>
+
+    <!-- Section 2: Meal Record Input -->
+    <section aria-labelledby="meal-form-heading" class="bg-white rounded-3xl p-5 shadow-xs border border-stone-200/70 space-y-4">
+      <div class="flex items-center justify-between">
+        <h2 id="meal-form-heading" class="text-base sm:text-lg font-bold text-stone-900 flex items-center gap-2">
+          <span>🥣</span>
+          <span>Record a Meal</span>
+        </h2>
+        <span class="text-xs text-stone-400 font-medium">Saved per date</span>
+      </div>
+
+      <form id="meal-form" class="space-y-4">
+        <!-- Time & Meal Window Row -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <!-- Time Input + Now Button -->
+          <div>
+            <label for="meal-time" class="block text-xs font-semibold text-stone-600 mb-1.5">Time</label>
+            <div class="flex items-center gap-2">
+              <input id="meal-time" type="time" required
+                class="w-full rounded-2xl border border-stone-200 bg-stone-50/70 px-3.5 py-2.5 text-sm font-medium text-stone-900 focus:outline-none focus:ring-2 focus:ring-sage-500 focus:bg-white transition" />
+              <button id="set-now-btn" type="button"
+                class="shrink-0 px-3.5 py-2.5 rounded-2xl bg-sage-50 text-sage-700 hover:bg-sage-100 active:scale-95 text-xs font-semibold border border-sage-200/60 transition">
+                Now
+              </button>
+            </div>
+          </div>
+
+          <!-- Meal Slot Pill Selector -->
+          <div>
+            <span class="block text-xs font-semibold text-stone-600 mb-1.5">Time Window</span>
+            <div id="meal-slot-group" class="grid grid-cols-3 gap-1.5 bg-stone-100 p-1 rounded-2xl">
+              <button type="button" data-slot="Morning" class="meal-slot-btn py-2 rounded-xl text-xs font-semibold transition">Morning</button>
+              <button type="button" data-slot="Afternoon" class="meal-slot-btn py-2 rounded-xl text-xs font-semibold transition">Afternoon</button>
+              <button type="button" data-slot="Evening & Night" class="meal-slot-btn py-2 rounded-xl text-xs font-semibold transition">Night</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- What Was Eaten + Quick Chips -->
+        <div>
+          <label for="meal-food" class="block text-xs font-semibold text-stone-600 mb-1.5">Food / Meal</label>
+          <input id="meal-food" type="text" placeholder="e.g., Wet food, Milk, Dry chicken, Ciao 條條..." required
+            class="w-full rounded-2xl border border-stone-200 bg-stone-50/70 px-3.5 py-2.5 text-sm text-stone-900 placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-sage-500 focus:bg-white transition" />
+          <!-- Quick Tap Preset Chips -->
+          <div class="flex flex-wrap gap-1.5 mt-2">
+            <button type="button" data-food="Wet food" class="food-chip px-3 py-1.5 rounded-xl bg-stone-100 hover:bg-stone-200/80 active:scale-95 text-xs font-medium text-stone-700 transition">Wet food</button>
+            <button type="button" data-food="Milk" class="food-chip px-3 py-1.5 rounded-xl bg-stone-100 hover:bg-stone-200/80 active:scale-95 text-xs font-medium text-stone-700 transition">Milk</button>
+            <button type="button" data-food="Dry chicken" class="food-chip px-3 py-1.5 rounded-xl bg-stone-100 hover:bg-stone-200/80 active:scale-95 text-xs font-medium text-stone-700 transition">Dry chicken</button>
+            <button type="button" data-food="Ciao 條條" class="food-chip px-3 py-1.5 rounded-xl bg-stone-100 hover:bg-stone-200/80 active:scale-95 text-xs font-medium text-stone-700 transition">Ciao 條條</button>
+          </div>
+        </div>
+
+        <!-- Appetite Rating Selector -->
+        <div>
+          <span class="block text-xs font-semibold text-stone-600 mb-1.5">Appetite Rating</span>
+          <div id="appetite-group" class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <button type="button" data-appetite="Ate well" class="appetite-btn px-3 py-2.5 rounded-2xl border text-xs font-semibold transition text-center">Ate well</button>
+            <button type="button" data-appetite="Ate some" class="appetite-btn px-3 py-2.5 rounded-2xl border text-xs font-semibold transition text-center">Ate some</button>
+            <button type="button" data-appetite="Picky / Little" class="appetite-btn px-3 py-2.5 rounded-2xl border text-xs font-semibold transition text-center">Picky / Little</button>
+            <button type="button" data-appetite="Refused" class="appetite-btn px-3 py-2.5 rounded-2xl border text-xs font-semibold transition text-center">Refused</button>
+          </div>
+        </div>
+
+        <!-- Optional Short Note -->
+        <div>
+          <label for="meal-note" class="block text-xs font-semibold text-stone-600 mb-1.5">Notes <span class="font-normal text-stone-400">(optional)</span></label>
+          <input id="meal-note" type="text" placeholder="e.g., Ate eagerly, warm water added..."
+            class="w-full rounded-2xl border border-stone-200 bg-stone-50/70 px-3.5 py-2.5 text-sm text-stone-900 placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-sage-500 focus:bg-white transition" />
+        </div>
+
+        <!-- Submit Button -->
+        <button type="submit"
+          class="w-full py-3.5 px-4 rounded-2xl bg-sage-600 hover:bg-sage-700 active:scale-[0.99] text-white font-semibold text-sm shadow-xs transition flex items-center justify-center gap-2">
+          <span>+ Add Meal Record</span>
+        </button>
+      </form>
+    </section>
+
+    <!-- Section 3: Meal History Log -->
+    <section aria-labelledby="meal-history-heading" class="space-y-3">
+      <div class="flex items-center justify-between px-1">
+        <h2 id="meal-history-heading" class="text-base sm:text-lg font-bold text-stone-900">Meal History</h2>
+        <span id="meal-count-label" class="text-xs font-medium text-stone-500">0 entries</span>
+      </div>
+
+      <div id="meal-list" class="space-y-2.5">
+        <!-- Rendered dynamically by JavaScript -->
+      </div>
+    </section>
+
+  </div>
+
+  <script>
+    /**
+     * Medication Schedule Definition
+     * Strictly excludes doses and key instructions as requested.
+     */
+    const MEDICATION_GROUPS = [
+      {
+        id: 'morning',
+        title: 'Morning',
+        icon: '🌅',
+        items: [
+          { id: 'morn-sucralfate', name: '保護胃壁 Sucralfate', optional: false },
+          { id: 'morn-omeprazole', name: '胃藥 Omeprazole', optional: false },
+          { id: 'morn-buprenorphine', name: '止痛藥 Buprenorphine', optional: false },
+          { id: 'morn-clavamox', name: '抗生素 Clavamox', optional: false },
+          { id: 'morn-ondansetron', name: '止嘔藥 Ondansetron', optional: false },
+          { id: 'morn-maropitant', name: '止嘔 / 消炎 Maropitant (Cerenia)', optional: true },
+          { id: 'morn-capromorelin', name: '開胃藥 Capromorelin (Entyce)', optional: true },
+        ],
+      },
+      {
+        id: 'afternoon',
+        title: 'Afternoon',
+        icon: '☀️',
+        items: [
+          { id: 'aft-ondansetron', name: '止嘔藥 Ondansetron', optional: false },
+        ],
+      },
+      {
+        id: 'night',
+        title: 'Evening / Night',
+        icon: '🌙',
+        items: [
+          { id: 'night-sucralfate', name: '保護胃壁 Sucralfate', optional: false },
+          { id: 'night-clavamox', name: '抗生素 Clavamox', optional: false },
+          { id: 'night-ondansetron', name: '止嘔藥 Ondansetron', optional: false },
+          { id: 'night-omeprazole', name: '胃藥 Omeprazole', optional: false },
+          { id: 'night-buprenorphine', name: '止痛藥 Buprenorphine', optional: false },
+        ],
+      },
+    ];
+
+    const STORAGE_KEY_PREFIX = 'multansi_care_v1_';
+
+    // Application State
+    let currentDateObj = new Date();
+    let calendarMonthCursor = new Date(currentDateObj.getFullYear(), currentDateObj.getMonth(), 1);
+    let isCalendarOpen = true;
+    let selectedMealSlot = 'Morning';
+    let selectedAppetite = 'Ate well';
+    let toastTimeout = null;
+
+    /**
+     * Date Utility Helpers
+     */
+    function toDateKey(dateObj) {
+      const y = dateObj.getFullYear();
+      const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+      const d = String(dateObj.getDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    }
+
+    function isSameDay(a, b) {
+      return (
+        a.getFullYear() === b.getFullYear() &&
+        a.getMonth() === b.getMonth() &&
+        a.getDate() === b.getDate()
+      );
+    }
+
+    function formatDisplayDate(dateObj) {
+      const today = new Date();
+      const yesterday = new Date();
+      yesterday.setDate(today.getDate() - 1);
+      const tomorrow = new Date();
+      tomorrow.setDate(today.getDate() + 1);
+
+      const fullFormatted = dateObj.toLocaleDateString('en-US', {
+        weekday: 'short',
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+      });
+
+      if (isSameDay(dateObj, today)) {
+        return { primary: 'Today', secondary: fullFormatted };
+      }
+      if (isSameDay(dateObj, yesterday)) {
+        return { primary: 'Yesterday', secondary: fullFormatted };
+      }
+      if (isSameDay(dateObj, tomorrow)) {
+        return { primary: 'Tomorrow', secondary: fullFormatted };
+      }
+      return {
+        primary: dateObj.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' }),
+        secondary: String(dateObj.getFullYear()),
+      };
+    }
+
+    function formatClock12h(dateOrTimeStr) {
+      if (dateOrTimeStr instanceof Date) {
+        return dateOrTimeStr.toLocaleTimeString('en-US', {
+          hour: '2-digit',
+          minute: '2-digit',
+          hour12: true,
+        });
+      }
+      // Expects "HH:MM"
+      const [hStr, mStr] = dateOrTimeStr.split(':');
+      let h = parseInt(hStr, 10);
+      const ampm = h >= 12 ? 'PM' : 'AM';
+      h = h % 12 || 12;
+      return `${String(h).padStart(2, '0')}:${mStr} ${ampm}`;
+    }
+
+    function inferSlotFromTime(timeStr) {
+      const hour = parseInt(timeStr.split(':')[0], 10);
+      if (hour >= 5 && hour < 12) return 'Morning';
+      if (hour >= 12 && hour < 18) return 'Afternoon';
+      return 'Evening & Night';
+    }
+
+    /**
+     * LocalStorage Persistence Helpers
+     */
+    function loadDayData(dateKey) {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY_PREFIX + dateKey);
+        if (!raw) return { checkedMeds: {}, meals: [] };
+        const parsed = JSON.parse(raw);
+        return {
+          checkedMeds: parsed && typeof parsed.checkedMeds === 'object' && parsed.checkedMeds !== null ? parsed.checkedMeds : {},
+          meals: Array.isArray(parsed && parsed.meals) ? parsed.meals : [],
+        };
+      } catch (err) {
+        console.error('Failed to read localStorage:', err);
+        return { checkedMeds: {}, meals: [] };
+      }
+    }
+
+    function saveDayData(dateKey, data) {
+      try {
+        localStorage.setItem(STORAGE_KEY_PREFIX + dateKey, JSON.stringify(data));
+      } catch (err) {
+        console.error('Failed to write localStorage:', err);
+        showToast('Could not save data locally');
+      }
+    }
+
+    /**
+     * Calendar Grid Renderer
+     * Renders Sun-Sat month view with selected highlight, today ring, and med/meal status dots
+     */
+    function renderCalendar() {
+      const gridEl = document.getElementById('calendar-grid');
+      const monthLabelEl = document.getElementById('calendar-month-label');
+      if (!gridEl || !monthLabelEl) return;
+
+      const year = calendarMonthCursor.getFullYear();
+      const month = calendarMonthCursor.getMonth();
+
+      monthLabelEl.textContent = calendarMonthCursor.toLocaleDateString('en-US', {
+        month: 'long',
+        year: 'numeric',
+      });
+
+      const firstDayWeekday = new Date(year, month, 1).getDay(); // 0 (Sun) - 6 (Sat)
+      const daysInMonth = new Date(year, month + 1, 0).getDate();
+      const todayObj = new Date();
+
+      gridEl.innerHTML = '';
+
+      // Leading empty cells for days before the 1st
+      for (let i = 0; i < firstDayWeekday; i++) {
+        const spacer = document.createElement('div');
+        spacer.className = 'h-11 sm:h-12';
+        gridEl.appendChild(spacer);
+      }
+
+      // Render each day cell
+      for (let day = 1; day <= daysInMonth; day++) {
+        const cellDate = new Date(year, month, day);
+        const dateKey = toDateKey(cellDate);
+        const dayData = loadDayData(dateKey);
+
+        const hasMeds = Object.keys(dayData.checkedMeds).length > 0;
+        const hasMeals = dayData.meals.length > 0;
+        const isSelected = isSameDay(cellDate, currentDateObj);
+        const isToday = isSameDay(cellDate, todayObj);
+
+        const cellBtn = document.createElement('button');
+        cellBtn.type = 'button';
+        cellBtn.setAttribute('aria-label', cellDate.toDateString());
+        cellBtn.setAttribute('aria-pressed', String(isSelected));
+
+        let cellClasses = 'h-11 sm:h-12 rounded-xl flex flex-col items-center justify-center gap-1 transition active:scale-95 relative ';
+        if (isSelected) {
+          cellClasses += 'bg-sage-600 text-white font-bold shadow-xs ';
+        } else if (isToday) {
+          cellClasses += 'bg-white text-sage-700 font-bold ring-2 ring-sage-500/70 hover:bg-sage-50 ';
+        } else {
+          cellClasses += 'bg-white/80 hover:bg-white text-stone-800 font-medium border border-stone-200/50 ';
+        }
+        cellBtn.className = cellClasses;
+
+        // Status indicator dots (sage for meds, amber for meals)
+        const dotsHtml = `
+          <span class="flex items-center justify-center gap-1 h-1.5">
+            ${
+              hasMeds
+                ? `<span class="w-1.5 h-1.5 rounded-full ${isSelected ? 'bg-white' : 'bg-sage-500'}"></span>`
+                : ''
+            }
+            ${
+              hasMeals
+                ? `<span class="w-1.5 h-1.5 rounded-full ${isSelected ? 'bg-amber-200' : 'bg-amber-500'}"></span>`
+                : ''
+            }
+          </span>
+        `;
+
+        cellBtn.innerHTML = `
+          <span class="text-xs sm:text-sm leading-none">${day}</span>
+          ${dotsHtml}
+        `;
+
+        cellBtn.addEventListener('click', () => {
+          currentDateObj = new Date(year, month, day);
+          refreshView();
+        });
+
+        gridEl.appendChild(cellBtn);
+      }
+    }
+
+    /**
+     * Toast Feedback Helper
+     */
+    function showToast(message) {
+      const container = document.getElementById('toast-container');
+      const textEl = document.getElementById('toast-text');
+      textEl.textContent = message;
+      container.classList.remove('opacity-0', 'translate-y-3');
+      container.classList.add('opacity-100', 'translate-y-0');
+
+      if (toastTimeout) clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => {
+        container.classList.remove('opacity-100', 'translate-y-0');
+        container.classList.add('opacity-0', 'translate-y-3');
+      }, 2400);
+    }
+
+    /**
+     * Render Medication Checklist & Progress
+     */
+    function renderChecklist() {
+      const dateKey = toDateKey(currentDateObj);
+      const dayData = loadDayData(dateKey);
+      const container = document.getElementById('checklist-container');
+      container.innerHTML = '';
+
+      let requiredTotal = 0;
+      let requiredCompleted = 0;
+      let optionalCompleted = 0;
+
+      MEDICATION_GROUPS.forEach((group) => {
+        // Count group completion
+        const groupCheckedCount = group.items.filter((item) => Boolean(dayData.checkedMeds[item.id])).length;
+
+        const card = document.createElement('div');
+        card.className = 'bg-white rounded-3xl p-4 sm:p-5 shadow-xs border border-stone-200/70 space-y-3';
+
+        // Group Header
+        const header = document.createElement('div');
+        header.className = 'flex items-center justify-between pb-1 border-b border-stone-100';
+        header.innerHTML = `
+          <div class="flex items-center gap-2">
+            <span class="text-lg" aria-hidden="true">${group.icon}</span>
+            <h3 class="font-bold text-stone-900 text-sm sm:text-base">${group.title}</h3>
+          </div>
+          <span class="text-xs font-semibold px-2.5 py-1 rounded-full ${
+            groupCheckedCount === group.items.length
+              ? 'bg-sage-100 text-sage-700'
+              : 'bg-stone-100 text-stone-500'
+          }">${groupCheckedCount} / ${group.items.length}</span>
+        `;
+        card.appendChild(header);
+
+        // Checklist Items List
+        const list = document.createElement('div');
+        list.className = 'space-y-2';
+
+        group.items.forEach((item) => {
+          const timestamp = dayData.checkedMeds[item.id];
+          const isChecked = Boolean(timestamp);
+
+          if (item.optional) {
+            if (isChecked) optionalCompleted += 1;
+          } else {
+            requiredTotal += 1;
+            if (isChecked) requiredCompleted += 1;
+          }
+
+          const rowBtn = document.createElement('button');
+          rowBtn.type = 'button';
+          rowBtn.setAttribute('aria-pressed', String(isChecked));
+          rowBtn.className = `w-full text-left flex items-center justify-between gap-3 p-3.5 rounded-2xl border transition-all active:scale-[0.99] ${
+            isChecked
+              ? 'bg-sage-50/80 border-sage-200 text-stone-500'
+              : 'bg-stone-50/60 hover:bg-stone-100/80 border-stone-200/70 text-stone-900'
+          }`;
+
+          rowBtn.innerHTML = `
+            <div class="flex items-center gap-3.5 min-w-0">
+              <span class="shrink-0 w-7 h-7 rounded-xl flex items-center justify-center border-2 transition-colors ${
+                isChecked
+                  ? 'bg-sage-500 border-sage-500 text-white'
+                  : 'bg-white border-stone-300 text-transparent'
+              }">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+                </svg>
+              </span>
+              <div class="min-w-0">
+                <div class="flex items-center gap-2 flex-wrap">
+                  <span class="font-semibold text-sm sm:text-base ${isChecked ? 'line-through text-stone-500' : 'text-stone-900'}">
+                    ${item.name}
+                  </span>
+                  ${
+                    item.optional
+                      ? '<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-100/80 text-amber-800 border border-amber-200/80">If needed</span>'
+                      : ''
+                  }
+                </div>
+                ${
+                  isChecked
+                    ? `<p class="text-xs font-medium text-sage-700 mt-0.5">Checked at ${timestamp}</p>`
+                    : ''
+                }
+              </div>
+            </div>
+          `;
+
+          rowBtn.addEventListener('click', () => toggleMedication(item.id));
+          list.appendChild(rowBtn);
+        });
+
+        card.appendChild(list);
+        container.appendChild(card);
+      });
+
+      // Update Progress Bar & Counters
+      const percent = requiredTotal > 0 ? Math.round((requiredCompleted / requiredTotal) * 100) : 0;
+      document.getElementById('progress-bar').style.width = `${percent}%`;
+      document.getElementById('progress-text').textContent = `${requiredCompleted} / ${requiredTotal} completed`;
+
+      const optBadge = document.getElementById('optional-count-badge');
+      if (optionalCompleted > 0) {
+        optBadge.textContent = `+${optionalCompleted} as-needed`;
+        optBadge.classList.remove('hidden');
+      } else {
+        optBadge.classList.add('hidden');
+      }
+    }
+
+    function toggleMedication(medId) {
+      const dateKey = toDateKey(currentDateObj);
+      const dayData = loadDayData(dateKey);
+
+      if (dayData.checkedMeds[medId]) {
+        delete dayData.checkedMeds[medId];
+      } else {
+        dayData.checkedMeds[medId] = formatClock12h(new Date());
+      }
+
+      saveDayData(dateKey, dayData);
+      renderChecklist();
+      renderCalendar();
+    }
+
+    /**
+     * Render Meal History List
+     */
+    function getAppetiteBadgeClasses(appetite) {
+      switch (appetite) {
+        case 'Ate well':
+        case 'Full portion':
+          return 'bg-sage-100 text-sage-700 border-sage-200';
+        case 'Ate some':
+        case 'Half / Partial':
+          return 'bg-sky-50 text-sky-700 border-sky-200';
+        case 'Picky / Little':
+        case 'A few bites':
+          return 'bg-amber-50 text-amber-800 border-amber-200';
+        case 'Refused':
+          return 'bg-rose-50 text-rose-700 border-rose-200';
+        default:
+          return 'bg-stone-100 text-stone-700 border-stone-200';
+      }
+    }
+
+    function renderMeals() {
+      const dateKey = toDateKey(currentDateObj);
+      const dayData = loadDayData(dateKey);
+      const listEl = document.getElementById('meal-list');
+      const countEl = document.getElementById('meal-count-label');
+
+      // Sort meals chronologically by time string ("HH:MM")
+      const meals = [...dayData.meals].sort((a, b) => a.time.localeCompare(b.time));
+      countEl.textContent = `${meals.length} ${meals.length === 1 ? 'entry' : 'entries'}`;
+
+      if (meals.length === 0) {
+        listEl.innerHTML = `
+          <div class="bg-white/80 rounded-3xl p-6 text-center border border-dashed border-stone-300/80">
+            <p class="text-sm font-medium text-stone-500">No meals recorded for this day yet.</p>
+            <p class="text-xs text-stone-400 mt-1">Use the form above whenever Mul Tan Si eats or drinks.</p>
+          </div>
+        `;
+        return;
+      }
+
+      listEl.innerHTML = '';
+      meals.forEach((meal) => {
+        const item = document.createElement('div');
+        item.className = 'bg-white rounded-2xl p-4 shadow-xs border border-stone-200/70 flex items-start justify-between gap-3';
+
+        const formattedTime = formatClock12h(meal.time);
+        const appetiteClasses = getAppetiteBadgeClasses(meal.appetite);
+
+        item.innerHTML = `
+          <div class="space-y-1.5 min-w-0">
+            <div class="flex items-center gap-2 flex-wrap">
+              <span class="text-sm font-bold text-stone-900">${formattedTime}</span>
+              <span class="px-2 py-0.5 rounded-lg text-[11px] font-semibold bg-stone-100 text-stone-600">
+                ${escapeHtml(meal.slot)}
+              </span>
+              <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${appetiteClasses}">
+                ${escapeHtml(meal.appetite)}
+              </span>
+            </div>
+            <p class="text-sm font-medium text-stone-800 break-words">${escapeHtml(meal.food)}</p>
+            ${
+              meal.note
+                ? `<p class="text-xs text-stone-500 break-words">Note: ${escapeHtml(meal.note)}</p>`
+                : ''
+            }
+          </div>
+          <button type="button" data-delete-id="${meal.id}" aria-label="Delete meal entry"
+            class="shrink-0 p-2 rounded-xl text-stone-400 hover:text-rose-600 hover:bg-rose-50 active:scale-95 transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+            </svg>
+          </button>
+        `;
+
+        item.querySelector('button[data-delete-id]').addEventListener('click', () => {
+          deleteMeal(meal.id);
+        });
+
+        listEl.appendChild(item);
+      });
+    }
+
+    function escapeHtml(str) {
+      const div = document.createElement('div');
+      div.textContent = str;
+      return div.innerHTML;
+    }
+
+    function deleteMeal(mealId) {
+      const dateKey = toDateKey(currentDateObj);
+      const dayData = loadDayData(dateKey);
+      dayData.meals = dayData.meals.filter((m) => m.id !== mealId);
+      saveDayData(dateKey, dayData);
+      renderMeals();
+      renderCalendar();
+      showToast('Meal entry removed');
+    }
+
+    /**
+     * Meal Form Controls & Pill Selectors
+     */
+    function setMealTimeToNow() {
+      const now = new Date();
+      const hh = String(now.getHours()).padStart(2, '0');
+      const mm = String(now.getMinutes()).padStart(2, '0');
+      const timeVal = `${hh}:${mm}`;
+      document.getElementById('meal-time').value = timeVal;
+      setSelectedMealSlot(inferSlotFromTime(timeVal));
+    }
+
+    function setSelectedMealSlot(slot) {
+      selectedMealSlot = slot;
+      document.querySelectorAll('.meal-slot-btn').forEach((btn) => {
+        const active = btn.dataset.slot === slot;
+        btn.className = `meal-slot-btn py-2 rounded-xl text-xs font-semibold transition ${
+          active
+            ? 'bg-white text-stone-900 shadow-2xs'
+            : 'text-stone-500 hover:text-stone-800'
+        }`;
+      });
+    }
+
+    function setSelectedAppetite(appetite) {
+      selectedAppetite = appetite;
+      document.querySelectorAll('.appetite-btn').forEach((btn) => {
+        const active = btn.dataset.appetite === appetite;
+        btn.className = `appetite-btn px-3 py-2.5 rounded-2xl border text-xs font-semibold transition text-center ${
+          active
+            ? 'bg-sage-600 text-white border-sage-600 shadow-2xs'
+            : 'bg-stone-50/70 text-stone-700 border-stone-200 hover:bg-stone-100'
+        }`;
+      });
+    }
+
+    /**
+     * Header Date Update & Navigation
+     */
+    function refreshView(syncCalendarMonth = true) {
+      if (syncCalendarMonth) {
+        calendarMonthCursor = new Date(currentDateObj.getFullYear(), currentDateObj.getMonth(), 1);
+      }
+      const { primary, secondary } = formatDisplayDate(currentDateObj);
+      document.getElementById('display-date').textContent = primary;
+      document.getElementById('display-subdate').textContent = secondary;
+      renderCalendar();
+      renderChecklist();
+      renderMeals();
+    }
+
+    function jumpToToday() {
+      currentDateObj = new Date();
+      refreshView(true);
+      showToast('Jumped to Today');
+    }
+
+    /**
+     * Copy Summary to Clipboard (using document.execCommand for iframe compatibility)
+     */
+    function copyDailySummary() {
+      const dateKey = toDateKey(currentDateObj);
+      const { primary, secondary } = formatDisplayDate(currentDateObj);
+      const dayData = loadDayData(dateKey);
+
+      const lines = [];
+      lines.push(`Mul Tan Si — Daily Care & Meds (${primary === secondary ? primary : `${primary}, ${secondary}`})`);
+      lines.push('');
+      lines.push('MEDICATIONS:');
+
+      MEDICATION_GROUPS.forEach((group) => {
+        lines.push(`[${group.title}]`);
+        group.items.forEach((item) => {
+          const ts = dayData.checkedMeds[item.id];
+          const mark = ts ? '✅' : '⬜';
+          const opt = item.optional ? ' (If needed)' : '';
+          const timeNote = ts ? ` — ${ts}` : '';
+          lines.push(`${mark} ${item.name}${opt}${timeNote}`);
+        });
+      });
+
+      lines.push('');
+      lines.push('MEAL RECORD:');
+      const sortedMeals = [...dayData.meals].sort((a, b) => a.time.localeCompare(b.time));
+      if (sortedMeals.length === 0) {
+        lines.push('- No meals recorded');
+      } else {
+        sortedMeals.forEach((m) => {
+          const notePart = m.note ? ` (${m.note})` : '';
+          lines.push(`- ${formatClock12h(m.time)} [${m.slot}]: ${m.food} — ${m.appetite}${notePart}`);
+        });
+      }
+
+      const summaryText = lines.join('\n');
+
+      try {
+        const tempArea = document.createElement('textarea');
+        tempArea.value = summaryText;
+        tempArea.style.position = 'fixed';
+        tempArea.style.opacity = '0';
+        document.body.appendChild(tempArea);
+        tempArea.select();
+        document.execCommand('copy');
+        document.body.removeChild(tempArea);
+        showToast('Copied daily log to clipboard');
+      } catch (err) {
+        console.error('Copy failed:', err);
+        showToast('Unable to copy summary');
+      }
+    }
+
+    /**
+     * Initialize Event Listeners on Page Load
+     */
+    window.addEventListener('DOMContentLoaded', () => {
+      // Date navigation buttons
+      document.getElementById('prev-day-btn').addEventListener('click', () => {
+        currentDateObj.setDate(currentDateObj.getDate() - 1);
+        refreshView(true);
+      });
+
+      document.getElementById('next-day-btn').addEventListener('click', () => {
+        currentDateObj.setDate(currentDateObj.getDate() + 1);
+        refreshView(true);
+      });
+
+      document.getElementById('header-today-btn').addEventListener('click', jumpToToday);
+      document.getElementById('calendar-today-btn').addEventListener('click', jumpToToday);
+
+      // Collapsible Calendar Toggle
+      const calendarDrawer = document.getElementById('calendar-drawer');
+      const calendarChevron = document.getElementById('calendar-chevron');
+      const toggleCalBtn = document.getElementById('toggle-calendar-btn');
+
+      toggleCalBtn.addEventListener('click', () => {
+        isCalendarOpen = !isCalendarOpen;
+        toggleCalBtn.setAttribute('aria-expanded', String(isCalendarOpen));
+        if (isCalendarOpen) {
+          calendarDrawer.classList.remove('hidden');
+          calendarChevron.classList.add('rotate-180');
+        } else {
+          calendarDrawer.classList.add('hidden');
+          calendarChevron.classList.remove('rotate-180');
+        }
+      });
+
+      // Month Navigation inside Calendar
+      document.getElementById('prev-month-btn').addEventListener('click', () => {
+        calendarMonthCursor = new Date(
+          calendarMonthCursor.getFullYear(),
+          calendarMonthCursor.getMonth() - 1,
+          1
+        );
+        renderCalendar();
+      });
+
+      document.getElementById('next-month-btn').addEventListener('click', () => {
+        calendarMonthCursor = new Date(
+          calendarMonthCursor.getFullYear(),
+          calendarMonthCursor.getMonth() + 1,
+          1
+        );
+        renderCalendar();
+      });
+
+      // Copy Summary
+      document.getElementById('copy-summary-btn').addEventListener('click', copyDailySummary);
+
+      // Reset Confirmation Modal
+      const resetModal = document.getElementById('reset-modal');
+      document.getElementById('open-reset-btn').addEventListener('click', () => {
+        const { primary, secondary } = formatDisplayDate(currentDateObj);
+        document.getElementById('reset-modal-date').textContent =
+          primary === secondary ? primary : `${primary} (${secondary})`;
+        resetModal.classList.remove('hidden');
+        resetModal.classList.add('flex');
+      });
+
+      document.getElementById('cancel-reset-btn').addEventListener('click', () => {
+        resetModal.classList.add('hidden');
+        resetModal.classList.remove('flex');
+      });
+
+      document.getElementById('confirm-reset-btn').addEventListener('click', () => {
+        const dateKey = toDateKey(currentDateObj);
+        const dayData = loadDayData(dateKey);
+        dayData.checkedMeds = {};
+        saveDayData(dateKey, dayData);
+        resetModal.classList.add('hidden');
+        resetModal.classList.remove('flex');
+        renderChecklist();
+        renderCalendar();
+        showToast('Medication checklist reset');
+      });
+
+      // Close modal on backdrop click
+      resetModal.addEventListener('click', (e) => {
+        if (e.target === resetModal) {
+          resetModal.classList.add('hidden');
+          resetModal.classList.remove('flex');
+        }
+      });
+
+      // Meal Form Setup
+      setMealTimeToNow();
+      setSelectedAppetite('Ate well');
+      document.getElementById('set-now-btn').addEventListener('click', setMealTimeToNow);
+
+      document.getElementById('meal-time').addEventListener('change', (e) => {
+        if (e.target.value) {
+          setSelectedMealSlot(inferSlotFromTime(e.target.value));
+        }
+      });
+
+      document.querySelectorAll('.meal-slot-btn').forEach((btn) => {
+        btn.addEventListener('click', () => setSelectedMealSlot(btn.dataset.slot));
+      });
+
+      document.querySelectorAll('.appetite-btn').forEach((btn) => {
+        btn.addEventListener('click', () => setSelectedAppetite(btn.dataset.appetite));
+      });
+
+      document.querySelectorAll('.food-chip').forEach((chip) => {
+        chip.addEventListener('click', () => {
+          const foodInput = document.getElementById('meal-food');
+          const currentVal = foodInput.value.trim();
+          const chipVal = chip.dataset.food;
+          if (!currentVal) {
+            foodInput.value = chipVal;
+          } else if (!currentVal.toLowerCase().includes(chipVal.toLowerCase())) {
+            foodInput.value = `${currentVal}, ${chipVal}`;
+          }
+          foodInput.focus();
+        });
+      });
+
+      document.getElementById('meal-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const timeVal = document.getElementById('meal-time').value;
+        const foodVal = document.getElementById('meal-food').value.trim();
+        const noteVal = document.getElementById('meal-note').value.trim();
+
+        if (!timeVal || !foodVal) return;
+
+        const dateKey = toDateKey(currentDateObj);
+        const dayData = loadDayData(dateKey);
+
+        dayData.meals.push({
+          id: String(Date.now()) + '_' + Math.random().toString(36).slice(2, 6),
+          time: timeVal,
+          slot: selectedMealSlot,
+          food: foodVal,
+          appetite: selectedAppetite,
+          note: noteVal,
+        });
+
+        saveDayData(dateKey, dayData);
+
+        // Reset text inputs while keeping fresh time
+        document.getElementById('meal-food').value = '';
+        document.getElementById('meal-note').value = '';
+        setMealTimeToNow();
+        renderMeals();
+        renderCalendar();
+        showToast('Meal logged');
+      });
+
+      // Initial render
+      refreshView(true);
+    });
+  </script>
+</body>
+</html>
