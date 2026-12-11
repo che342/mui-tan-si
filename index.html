@@ -407,4 +407,688 @@
         ],
       },
     ];
-// ... existing code ... -->
+
+    // Cloud Sync State
+    const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+    let db = null;
+    let auth = null;
+    let currentUser = null;
+    let activeCareId = '';
+    let unsubscribeDays = null;
+    const daysCache = {};
+
+    // Date & UI State
+    let selectedDate = new Date();
+    selectedDate.setHours(0, 0, 0, 0);
+    let viewMonthDate = new Date(selectedDate.getFullYear(), selectedDate.getMonth(), 1);
+    let calendarOpen = true;
+    let selectedSlot = 'Morning';
+    let selectedAppetite = 100;
+
+    // Helpers
+    function formatDateKey(date) {
+      const y = date.getFullYear();
+      const m = String(date.getMonth() + 1).padStart(2, '0');
+      const d = String(date.getDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    }
+
+    function getDayData(dateKey) {
+      if (!daysCache[dateKey]) {
+        daysCache[dateKey] = { meds: {}, meals: [] };
+      }
+      return daysCache[dateKey];
+    }
+
+    function formatClock12(time24) {
+      if (!time24 || !time24.includes(':')) return time24 || '';
+      const [hStr, mStr] = time24.split(':');
+      let h = parseInt(hStr, 10);
+      const ampm = h >= 12 ? 'PM' : 'AM';
+      h = h % 12 || 12;
+      return `${h}:${mStr} ${ampm}`;
+    }
+
+    function getCurrentTime24() {
+      const now = new Date();
+      return `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+    }
+
+    function escapeHtml(str) {
+      const div = document.createElement('div');
+      div.textContent = str;
+      return div.innerHTML;
+    }
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      const msgEl = document.getElementById('toast-message');
+      msgEl.textContent = msg;
+      toast.classList.remove('opacity-0', 'translate-y-4');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toast.classList.add('opacity-0', 'translate-y-4');
+      }, 2200);
+    }
+
+    function setSyncBadge(status, text) {
+      const dot = document.getElementById('sync-dot');
+      const label = document.getElementById('sync-label');
+      label.textContent = text;
+      dot.className = 'w-1.5 h-1.5 rounded-full ' + (
+        status === 'synced' ? 'bg-emerald-500' :
+        status === 'saving' ? 'bg-amber-400 animate-pulse' :
+        'bg-rose-500'
+      );
+    }
+
+    // Save single day document to Firestore
+    async function saveDayToCloud(dateKey) {
+      if (!db || !currentUser || !activeCareId) {
+        refreshView();
+        return;
+      }
+      setSyncBadge('saving', 'Syncing...');
+      try {
+        const dayRef = doc(db, 'artifacts', appId, 'public', 'data', `care_${activeCareId}`, dateKey);
+        const payload = getDayData(dateKey);
+        await setDoc(dayRef, {
+          meds: payload.meds || {},
+          meals: payload.meals || [],
+          updatedAt: Date.now(),
+        });
+        setSyncBadge('synced', 'Cloud synced');
+      } catch (err) {
+        console.error('Error saving to cloud:', err);
+        setSyncBadge('error', 'Sync error');
+        showToast('Could not sync to cloud');
+      }
+    }
+
+    // Subscribe to all dates under activeCareId
+    function subscribeToCareSpace(careId) {
+      if (!db || !currentUser) return;
+      if (unsubscribeDays) unsubscribeDays();
+
+      activeCareId = careId.trim();
+      document.getElementById('care-space-id').textContent = activeCareId;
+      window.location.hash = `care=${encodeURIComponent(activeCareId)}`;
+      setSyncBadge('saving', 'Loading...');
+
+      // Clear local cache when switching spaces
+      Object.keys(daysCache).forEach((k) => delete daysCache[k]);
+      refreshView();
+
+      const colRef = collection(db, 'artifacts', appId, 'public', 'data', `care_${activeCareId}`);
+      unsubscribeDays = onSnapshot(
+        colRef,
+        (snapshot) => {
+          const seenKeys = new Set();
+          snapshot.forEach((docSnap) => {
+            const data = docSnap.data();
+            seenKeys.add(docSnap.id);
+            daysCache[docSnap.id] = {
+              meds: data.meds || {},
+              meals: Array.isArray(data.meals) ? data.meals : [],
+            };
+          });
+          Object.keys(daysCache).forEach((k) => {
+            if (!seenKeys.has(k)) delete daysCache[k];
+          });
+          setSyncBadge('synced', 'Cloud synced');
+          refreshView();
+        },
+        (err) => {
+          console.error('Firestore listener error:', err);
+          setSyncBadge('error', 'Offline');
+        }
+      );
+    }
+
+    // Initialize Firebase Auth & Firestore
+    async function initCloudSync() {
+      try {
+        let firebaseConfig;
+        if (typeof __firebase_config !== 'undefined') {
+          firebaseConfig = JSON.parse(__firebase_config);
+        } else {
+          firebaseConfig = {
+            apiKey: "AIzaSyDffxSgxF18kwN5DqJ2IFnI3PR8nR0n32E",
+            authDomain: "mui-tan-si.firebaseapp.com",
+            projectId: "mui-tan-si",
+            storageBucket: "mui-tan-si.firebasestorage.app",
+            messagingSenderId: "278152514484",
+            appId: "1:278152514484:web:6d0b0d605b6299ff5e80e1"
+          };
+        }
+
+        const app = initializeApp(firebaseConfig);
+        auth = getAuth(app);
+        db = getFirestore(app);
+
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+          await signInWithCustomToken(auth, __initial_auth_token);
+        } else {
+          await signInAnonymously(auth);
+        }
+
+        currentUser = auth.currentUser;
+        if (!currentUser) return;
+
+        const hashMatch = window.location.hash.match(/care=([a-zA-Z0-9_-]+)/);
+        const initialCareId = hashMatch ? hashMatch[1] : currentUser.uid;
+        subscribeToCareSpace(initialCareId);
+      } catch (err) {
+        console.error('Cloud initialization failed:', err);
+        setSyncBadge('error', 'Offline');
+      }
+    }
+
+    // Render Date Header
+    function renderDateHeader() {
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      const diffDays = Math.round((selectedDate - today) / 86400000);
+
+      const primaryEl = document.getElementById('display-date-primary');
+      const secondaryEl = document.getElementById('display-date-secondary');
+
+      const fullDateStr = selectedDate.toLocaleDateString(undefined, {
+        weekday: 'short',
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+      });
+
+      if (diffDays === 0) {
+        primaryEl.textContent = 'Today';
+        secondaryEl.textContent = fullDateStr;
+      } else if (diffDays === -1) {
+        primaryEl.textContent = 'Yesterday';
+        secondaryEl.textContent = fullDateStr;
+      } else if (diffDays === 1) {
+        primaryEl.textContent = 'Tomorrow';
+        secondaryEl.textContent = fullDateStr;
+      } else {
+        primaryEl.textContent = selectedDate.toLocaleDateString(undefined, {
+          month: 'short',
+          day: 'numeric',
+        });
+        secondaryEl.textContent = selectedDate.toLocaleDateString(undefined, {
+          weekday: 'long',
+          year: 'numeric',
+        });
+      }
+    }
+
+    // Render Monthly Calendar
+    function renderCalendar() {
+      const monthLabel = document.getElementById('calendar-month-label');
+      const grid = document.getElementById('calendar-grid');
+
+      monthLabel.textContent = viewMonthDate.toLocaleDateString(undefined, {
+        month: 'long',
+        year: 'numeric',
+      });
+
+      const year = viewMonthDate.getFullYear();
+      const month = viewMonthDate.getMonth();
+      const firstDayOfWeek = new Date(year, month, 1).getDay();
+      const daysInMonth = new Date(year, month + 1, 0).getDate();
+
+      const todayKey = formatDateKey(new Date());
+      const selectedKey = formatDateKey(selectedDate);
+
+      let html = '';
+
+      for (let i = 0; i < firstDayOfWeek; i++) {
+        html += `<div class="h-10"></div>`;
+      }
+
+      for (let day = 1; day <= daysInMonth; day++) {
+        const cellDate = new Date(year, month, day);
+        const key = formatDateKey(cellDate);
+        const isSelected = key === selectedKey;
+        const isToday = key === todayKey;
+
+        const data = daysCache[key];
+        const hasMeds = data && data.meds && Object.keys(data.meds).length > 0;
+        const hasMeals = data && Array.isArray(data.meals) && data.meals.length > 0;
+
+        let btnClasses = 'h-10 rounded-xl flex flex-col items-center justify-center text-xs font-semibold transition relative ';
+        if (isSelected) {
+          btnClasses += 'bg-sage-600 text-white shadow-2xs';
+        } else if (isToday) {
+          btnClasses += 'bg-white text-sage-700 ring-1 ring-sage-500 font-bold';
+        } else {
+          btnClasses += 'bg-white/80 hover:bg-white text-stone-700';
+        }
+
+        html += `
+          <button type="button" data-date-key="${key}" class="cal-day-btn ${btnClasses}">
+            <span>${day}</span>
+            <span class="flex items-center gap-0.5 h-1.5 mt-0.5">
+              ${hasMeds ? `<span class="w-1.5 h-1.5 rounded-full ${isSelected ? 'bg-white' : 'bg-sage-500'}"></span>` : ''}
+              ${hasMeals ? `<span class="w-1.5 h-1.5 rounded-full ${isSelected ? 'bg-amber-200' : 'bg-amber-400'}"></span>` : ''}
+            </span>
+          </button>
+        `;
+      }
+
+      grid.innerHTML = html;
+
+      grid.querySelectorAll('.cal-day-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const [y, m, d] = btn.dataset.dateKey.split('-').map(Number);
+          selectedDate = new Date(y, m - 1, d);
+          refreshView();
+        });
+      });
+    }
+
+    // Render Medication Checklist & Progress
+    function renderChecklist() {
+      const container = document.getElementById('checklist-container');
+      const dateKey = formatDateKey(selectedDate);
+      const dayData = getDayData(dateKey);
+      const checkedMeds = dayData.meds || {};
+
+      let totalRequired = 0;
+      let completedRequired = 0;
+
+      const groupsHtml = MEDICATION_GROUPS.map((group) => {
+        let groupCompleted = 0;
+        group.items.forEach((item) => {
+          if (!item.optional) {
+            totalRequired++;
+            if (checkedMeds[item.id]) completedRequired++;
+          }
+          if (checkedMeds[item.id]) groupCompleted++;
+        });
+
+        const itemsHtml = group.items
+          .map((item) => {
+            const timestamp = checkedMeds[item.id];
+            const isChecked = Boolean(timestamp);
+
+            return `
+              <button
+                type="button"
+                data-med-id="${item.id}"
+                class="med-item-btn w-full flex items-center justify-between gap-3 p-3.5 rounded-2xl border text-left transition active:scale-[0.99] ${
+                  isChecked
+                    ? 'bg-sage-50/70 border-sage-200 text-stone-500'
+                    : 'bg-stone-50/60 hover:bg-stone-100/70 border-stone-200/70 text-stone-800'
+                }"
+              >
+                <div class="flex items-center gap-3 min-w-0">
+                  <span
+                    class="w-6 h-6 shrink-0 rounded-xl flex items-center justify-center border transition ${
+                      isChecked
+                        ? 'bg-sage-600 border-sage-600 text-white'
+                        : 'bg-white border-stone-300'
+                    }"
+                  >
+                    ${
+                      isChecked
+                        ? `<svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="3"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" /></svg>`
+                        : ''
+                    }
+                  </span>
+                  <span class="text-sm font-semibold truncate ${isChecked ? 'line-through text-stone-400' : 'text-stone-900'}">
+                    ${escapeHtml(item.name)}
+                  </span>
+                </div>
+
+                <div class="flex items-center gap-2 shrink-0">
+                  ${
+                    item.optional
+                      ? `<span class="px-2 py-0.5 rounded-lg bg-amber-50 text-amber-700 border border-amber-200/70 text-[11px] font-semibold">If needed</span>`
+                      : ''
+                  }
+                  ${
+                    isChecked
+                      ? `<span class="text-[11px] font-medium text-sage-700 bg-white px-2 py-0.5 rounded-lg border border-sage-200/70">${escapeHtml(timestamp)}</span>`
+                      : ''
+                  }
+                </div>
+              </button>
+            `;
+          })
+          .join('');
+
+        return `
+          <div class="bg-white rounded-3xl p-5 shadow-xs border border-stone-200/70 space-y-3">
+            <div class="flex items-center justify-between">
+              <div class="flex items-center gap-2">
+                <span class="text-base">${group.icon}</span>
+                <h3 class="text-sm sm:text-base font-bold text-stone-900">${escapeHtml(group.title)}</h3>
+              </div>
+              <span class="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-stone-100 text-stone-600">
+                ${groupCompleted} / ${group.items.length}
+              </span>
+            </div>
+            <div class="space-y-2">
+              ${itemsHtml}
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      container.innerHTML = groupsHtml;
+
+      // Update Progress Bar
+      const pct = totalRequired > 0 ? Math.round((completedRequired / totalRequired) * 100) : 0;
+      document.getElementById('progress-text').textContent = `${completedRequired} / ${totalRequired} scheduled done`;
+      document.getElementById('progress-bar').style.width = `${pct}%`;
+
+      // Attach click handlers
+      container.querySelectorAll('.med-item-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const medId = btn.dataset.medId;
+          const current = getDayData(dateKey);
+          if (!current.meds) current.meds = {};
+
+          if (current.meds[medId]) {
+            delete current.meds[medId];
+          } else {
+            current.meds[medId] = formatClock12(getCurrentTime24());
+          }
+          refreshView();
+          saveDayToCloud(dateKey);
+        });
+      });
+    }
+
+    // Render Logged Meals
+    function renderMeals() {
+      const listEl = document.getElementById('meal-list');
+      const countBadge = document.getElementById('meal-count-badge');
+      const dateKey = formatDateKey(selectedDate);
+      const dayData = getDayData(dateKey);
+      const meals = dayData.meals || [];
+
+      countBadge.textContent = `${meals.length} ${meals.length === 1 ? 'meal' : 'meals'}`;
+
+      if (meals.length === 0) {
+        listEl.innerHTML = `
+          <div class="text-center py-6 px-4 rounded-2xl bg-stone-50 border border-dashed border-stone-200">
+            <p class="text-xs font-medium text-stone-400">No meals recorded for this date yet.</p>
+          </div>
+        `;
+        return;
+      }
+
+      listEl.innerHTML = meals
+        .map((meal, index) => {
+          const appetiteDisplay = typeof meal.appetite === 'number'
+            ? `${meal.appetite}%`
+            : escapeHtml(String(meal.appetite || '100%'));
+
+          return `
+            <div class="flex items-start justify-between gap-3 p-3.5 rounded-2xl bg-stone-50 border border-stone-200/70">
+              <div class="space-y-1 min-w-0">
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <span class="text-xs font-bold text-stone-900">${escapeHtml(meal.timeDisplay || '')}</span>
+                  <span class="px-2 py-0.5 rounded-lg bg-sage-50 text-sage-700 text-[11px] font-semibold border border-sage-200/60">
+                    ${escapeHtml(meal.slot || '')}
+                  </span>
+                  <span class="px-2 py-0.5 rounded-lg bg-amber-50 text-amber-700 text-[11px] font-bold border border-amber-200/60">
+                    ${appetiteDisplay}
+                  </span>
+                </div>
+                <p class="text-sm font-semibold text-stone-800 break-words">
+                  ${escapeHtml(meal.food || 'Meal')}
+                </p>
+                ${
+                  meal.notes
+                    ? `<p class="text-xs text-stone-500 break-words">${escapeHtml(meal.notes)}</p>`
+                    : ''
+                }
+              </div>
+
+              <button
+                type="button"
+                data-meal-index="${index}"
+                aria-label="Delete meal record"
+                class="delete-meal-btn shrink-0 w-8 h-8 rounded-xl bg-white hover:bg-rose-50 text-stone-400 hover:text-rose-600 border border-stone-200/70 flex items-center justify-center text-xs transition"
+              >
+                ✕
+              </button>
+            </div>
+          `;
+        })
+        .join('');
+
+      listEl.querySelectorAll('.delete-meal-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const idx = parseInt(btn.dataset.mealIndex, 10);
+          const current = getDayData(dateKey);
+          current.meals.splice(idx, 1);
+          refreshView();
+          saveDayToCloud(dateKey);
+          showToast('Meal removed');
+        });
+      });
+    }
+
+    function refreshView() {
+      renderDateHeader();
+      renderCalendar();
+      renderChecklist();
+      renderMeals();
+    }
+
+    // Event Listeners
+    document.getElementById('prev-day-btn').addEventListener('click', () => {
+      selectedDate.setDate(selectedDate.getDate() - 1);
+      viewMonthDate = new Date(selectedDate.getFullYear(), selectedDate.getMonth(), 1);
+      refreshView();
+    });
+
+    document.getElementById('next-day-btn').addEventListener('click', () => {
+      selectedDate.setDate(selectedDate.getDate() + 1);
+      viewMonthDate = new Date(selectedDate.getFullYear(), selectedDate.getMonth(), 1);
+      refreshView();
+    });
+
+    document.getElementById('toggle-calendar-btn').addEventListener('click', () => {
+      calendarOpen = !calendarOpen;
+      const drawer = document.getElementById('calendar-drawer');
+      const chevron = document.getElementById('calendar-chevron');
+      drawer.classList.toggle('hidden', !calendarOpen);
+      chevron.classList.toggle('rotate-180', !calendarOpen);
+    });
+
+    document.getElementById('cal-prev-month').addEventListener('click', () => {
+      viewMonthDate = new Date(viewMonthDate.getFullYear(), viewMonthDate.getMonth() - 1, 1);
+      renderCalendar();
+    });
+
+    document.getElementById('cal-next-month').addEventListener('click', () => {
+      viewMonthDate = new Date(viewMonthDate.getFullYear(), viewMonthDate.getMonth() + 1, 1);
+      renderCalendar();
+    });
+
+    document.getElementById('cal-today-btn').addEventListener('click', () => {
+      selectedDate = new Date();
+      selectedDate.setHours(0, 0, 0, 0);
+      viewMonthDate = new Date(selectedDate.getFullYear(), selectedDate.getMonth(), 1);
+      refreshView();
+    });
+
+    // Meal Form Controls
+    const mealTimeInput = document.getElementById('meal-time');
+    mealTimeInput.value = getCurrentTime24();
+
+    document.getElementById('set-now-btn').addEventListener('click', () => {
+      mealTimeInput.value = getCurrentTime24();
+    });
+
+    document.querySelectorAll('.slot-pill').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        selectedSlot = btn.dataset.slot;
+        document.querySelectorAll('.slot-pill').forEach((b) => {
+          const active = b.dataset.slot === selectedSlot;
+          b.className = `slot-pill py-2.5 px-2 rounded-2xl text-xs font-semibold transition ${
+            active
+              ? 'bg-sage-600 text-white'
+              : 'bg-stone-100 text-stone-700 hover:bg-stone-200/70'
+          }`;
+        });
+      });
+    });
+
+    document.querySelectorAll('.food-chip').forEach((chip) => {
+      chip.addEventListener('click', () => {
+        const foodInput = document.getElementById('meal-food');
+        const val = chip.dataset.food;
+        if (!foodInput.value.trim()) {
+          foodInput.value = val;
+        } else if (!foodInput.value.includes(val)) {
+          foodInput.value = `${foodInput.value.trim()}, ${val}`;
+        }
+      });
+    });
+
+    const appetiteSlider = document.getElementById('meal-appetite-slider');
+    const appetiteValueBadge = document.getElementById('meal-appetite-value');
+    appetiteSlider.addEventListener('input', () => {
+      selectedAppetite = parseInt(appetiteSlider.value, 10);
+      appetiteValueBadge.textContent = `${selectedAppetite}%`;
+    });
+
+    document.getElementById('meal-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const dateKey = formatDateKey(selectedDate);
+      const time24 = mealTimeInput.value || getCurrentTime24();
+      const foodVal = document.getElementById('meal-food').value.trim() || 'Meal';
+      const notesVal = document.getElementById('meal-notes').value.trim();
+
+      const current = getDayData(dateKey);
+      if (!Array.isArray(current.meals)) current.meals = [];
+
+      current.meals.push({
+        time24,
+        timeDisplay: formatClock12(time24),
+        slot: selectedSlot,
+        food: foodVal,
+        appetite: `${selectedAppetite}%`,
+        notes: notesVal,
+      });
+
+      // Sort meals chronologically
+      current.meals.sort((a, b) => (a.time24 || '').localeCompare(b.time24 || ''));
+
+      document.getElementById('meal-food').value = '';
+      document.getElementById('meal-notes').value = '';
+
+      refreshView();
+      saveDayToCloud(dateKey);
+      showToast('Meal saved');
+    });
+
+    // Copy Daily Log Summary
+    document.getElementById('copy-summary-btn').addEventListener('click', () => {
+      const dateKey = formatDateKey(selectedDate);
+      const dayData = getDayData(dateKey);
+      const checkedMeds = dayData.meds || {};
+      const meals = dayData.meals || [];
+
+      const lines = [`Mul Tan Si — Daily Care Log (${dateKey})`, ''];
+      MEDICATION_GROUPS.forEach((group) => {
+        lines.push(`${group.title}:`);
+        group.items.forEach((item) => {
+          const ts = checkedMeds[item.id];
+          lines.push(`  [${ts ? 'x' : ' '}] ${item.name}${ts ? ` (${ts})` : ''}`);
+        });
+        lines.push('');
+      });
+
+      lines.push('Meals:');
+      if (meals.length === 0) {
+        lines.push('  (None recorded)');
+      } else {
+        meals.forEach((m) => {
+          const appetiteStr = typeof m.appetite === 'number' ? `${m.appetite}%` : (m.appetite || '100%');
+          lines.push(`  • ${m.timeDisplay} [${m.slot}] — ${m.food} (${appetiteStr})${m.notes ? ` — ${m.notes}` : ''}`);
+        });
+      }
+
+      const textarea = document.createElement('textarea');
+      textarea.value = lines.join('\n');
+      document.body.appendChild(textarea);
+      textarea.select();
+      try {
+        document.execCommand('copy');
+        showToast('Daily log copied');
+      } catch (err) {
+        showToast('Could not copy log');
+      }
+      document.body.removeChild(textarea);
+    });
+
+    // Care ID Copy & Join Space Modal
+    document.getElementById('copy-sync-id-btn').addEventListener('click', () => {
+      if (!activeCareId) return;
+      const textarea = document.createElement('textarea');
+      textarea.value = activeCareId;
+      document.body.appendChild(textarea);
+      textarea.select();
+      try {
+        document.execCommand('copy');
+        showToast('Care ID copied');
+      } catch (err) {
+        showToast('Could not copy ID');
+      }
+      document.body.removeChild(textarea);
+    });
+
+    const joinModal = document.getElementById('join-modal');
+    document.getElementById('join-sync-btn').addEventListener('click', () => {
+      document.getElementById('join-id-input').value = '';
+      joinModal.classList.remove('hidden');
+      joinModal.classList.add('flex');
+    });
+    document.getElementById('cancel-join-btn').addEventListener('click', () => {
+      joinModal.classList.add('hidden');
+      joinModal.classList.remove('flex');
+    });
+    document.getElementById('confirm-join-btn').addEventListener('click', () => {
+      const val = document.getElementById('join-id-input').value.trim();
+      if (val) {
+        subscribeToCareSpace(val);
+        showToast('Connected to Care Space');
+      }
+      joinModal.classList.add('hidden');
+      joinModal.classList.remove('flex');
+    });
+
+    // Reset Medications Modal
+    const resetModal = document.getElementById('reset-modal');
+    document.getElementById('open-reset-btn').addEventListener('click', () => {
+      resetModal.classList.remove('hidden');
+      resetModal.classList.add('flex');
+    });
+    document.getElementById('cancel-reset-btn').addEventListener('click', () => {
+      resetModal.classList.add('hidden');
+      resetModal.classList.remove('flex');
+    });
+    document.getElementById('confirm-reset-btn').addEventListener('click', () => {
+      const dateKey = formatDateKey(selectedDate);
+      const current = getDayData(dateKey);
+      current.meds = {};
+      resetModal.classList.add('hidden');
+      resetModal.classList.remove('flex');
+      refreshView();
+      saveDayToCloud(dateKey);
+      showToast('Medications reset');
+    });
+
+    // Initial Render & Boot Cloud Sync
+    refreshView();
+    initCloudSync();
+  </script>
+</body>
+</html>
